@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin-auth";
-import { addEquipmentItem, cancelBreakReservation, returnBatch, returnLoan, setBreakFree, setEquipmentActive } from "@/lib/lending";
+import { addEquipmentItem, cancelBreakReservation, returnBatch, returnLoan, setBreakFree, setEquipmentActive, setEquipmentQuantity } from "@/lib/lending";
 
 async function guard() {
   if (!(await isAdmin())) redirect("/admin");
@@ -27,7 +27,7 @@ export async function addItemAction(fd: FormData) {
   await guard();
   const name = String(fd.get("name") ?? "").trim().slice(0, 80);
   if (!name) return;
-  await addEquipmentItem(name, String(fd.get("category") ?? "").trim().slice(0, 40));
+  await addEquipmentItem(name, String(fd.get("category") ?? "").trim().slice(0, 40), Number(fd.get("quantity")) || 0);
   revalidatePath("/admin/equipment");
   revalidatePath("/equipment");
 }
@@ -51,4 +51,12 @@ export async function toggleBreakFreeAction(fd: FormData) {
   await setBreakFree(Number(fd.get("id")), fd.get("value") === "true");
   revalidatePath("/admin/breaks");
   revalidatePath("/courts/breaks");
+}
+
+export async function setQuantityAction(fd: FormData) {
+  await guard();
+  await setEquipmentQuantity(Number(fd.get("id")), Math.max(0, Math.floor(Number(fd.get("quantity")) || 0)));
+  revalidatePath("/admin/equipment");
+  revalidatePath("/equipment");
+  revalidatePath("/");
 }

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { adminToken, checkAdminCode, isAdmin } from "@/lib/admin-auth";
 import { addBlock, deleteFacility, removeBlock, saveFacility, setBookingStatus } from "@/lib/data";
-import { isFacilityType, type BookingStatus } from "@/lib/constants";
+import { isFacilityType, splitList, type BookingStatus } from "@/lib/constants";
 
 async function guard() {
   if (!(await isAdmin())) redirect("/admin");
@@ -40,19 +40,28 @@ export async function saveFacilityAction(fd: FormData) {
   const open = Math.min(23, Math.max(0, Number(fd.get("open_hour")) || 8));
   const close = Math.min(24, Math.max(open + 1, Number(fd.get("close_hour")) || 22));
   const id = Number(fd.get("id")) || null;
+  // Empty capacity / price means "not configured" (stored as null, never invented).
+  const optionalInt = (k: string) => {
+    const raw = String(fd.get(k) ?? "").trim();
+    return raw === "" || !Number.isFinite(Number(raw)) ? null : Math.max(0, Math.floor(Number(raw)));
+  };
+  const loc = String(fd.get("location") ?? "");
   await saveFacility(
     id,
     {
       name: name.slice(0, 100),
       type,
       description: String(fd.get("description") ?? "").slice(0, 600),
-      capacity: Math.max(0, Number(fd.get("capacity")) || 0),
-      price_per_hour: Math.max(0, Number(fd.get("price_per_hour")) || 0),
+      capacity: optionalInt("capacity"),
+      price_per_hour: optionalInt("price_per_hour"),
       open_hour: open,
       close_hour: close,
       equipment: String(fd.get("equipment") ?? "").slice(0, 300),
+      location: loc === "indoor" || loc === "outdoor" ? loc : null,
+      activities: splitList(String(fd.get("activities") ?? "")).slice(0, 8).join(",").slice(0, 200),
     },
     fd.get("active") === "on" || !id,
+    Number(fd.get("units")) || 1,
   );
   revalidatePath("/", "layout");
   redirect("/admin/facilities");

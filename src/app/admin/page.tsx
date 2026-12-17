@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { StatusBadge } from "@/components/Badges";
-import { FACILITY_TYPES, STATUS, formatDate, formatPrice, formatRange, type BookingStatus } from "@/lib/constants";
+import { FACILITY_TYPES, STATUS, formatDate, formatPrice, priceOrTbd, formatRange, type BookingStatus } from "@/lib/constants";
 import { allBookings, getStats } from "@/lib/data";
 import { AdminShell } from "./AdminShell";
 import { updateBookingStatus } from "./actions";
@@ -79,8 +79,9 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin">["
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="font-bold">{FACILITY_TYPES[b.facility_type].emoji} {b.facility_name} <span className="font-normal text-navy/50">#{b.id}</span></div>
-                  <div className="text-sm text-navy/70">{formatDate(b.booking_date)} · {formatRange(b.start_hour, b.end_hour)} · {formatPrice(b.total_price)}</div>
+                  <div className="text-sm text-navy/70">{formatDate(b.booking_date)} · {formatRange(b.start_hour, b.end_hour)} · {priceOrTbd(b.total_price)}</div>
                   <div className="mt-1 text-sm">👤 {b.customer_name} · <span dir="ltr">{b.phone}</span> · <span dir="ltr">{b.email}</span></div>
+                  {b.activity && <div className="text-sm text-navy/60">⚽ פעילות: {b.activity}</div>}
                   {b.purpose && <div className="text-sm text-navy/60">🎯 {b.purpose}</div>}
                 </div>
                 <StatusBadge status={b.status as BookingStatus} />

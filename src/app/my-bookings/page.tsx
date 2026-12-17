@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { StatusBadge } from "@/components/Badges";
 import { SubmitButton } from "@/components/ui";
-import { FACILITY_TYPES, formatDate, formatPrice, formatRange, todayIL } from "@/lib/constants";
+import { FACILITY_TYPES, formatDate, priceOrTbd, formatRange, todayIL } from "@/lib/constants";
 import { bookingsByEmail } from "@/lib/data";
 import { cancelMyBooking, lookupBookings, signOutCustomer } from "../actions";
 
@@ -63,11 +63,12 @@ async function Content({ searchParams }: { searchParams: PageProps<"/my-bookings
               <div className="min-w-48 flex-1">
                 <Link href={`/facilities/${b.facility_id}`} className="text-lg font-bold hover:text-brand">{b.facility_name}</Link>
                 <div className="text-sm text-navy/65">{formatDate(b.booking_date)} · {formatRange(b.start_hour, b.end_hour)}</div>
+                {b.activity && <div className="text-sm text-navy/55">פעילות: {b.activity}</div>}
                 {b.purpose && <div className="text-sm text-navy/55">{b.purpose}</div>}
                 {b.admin_note && <div className="mt-1 text-sm text-navy/70">💬 הודעת ההנהלה: {b.admin_note}</div>}
               </div>
               <div className="text-end">
-                <div className="mb-1 text-lg font-extrabold">{formatPrice(b.total_price)}</div>
+                <div className="mb-1 text-lg font-extrabold">{priceOrTbd(b.total_price)}</div>
                 <StatusBadge status={b.status} />
               </div>
               {(b.status === "pending" || b.status === "approved") && b.booking_date >= today && (

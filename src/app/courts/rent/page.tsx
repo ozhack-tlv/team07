@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { BREAKS } from "@/lib/breaks";
 import { FacilityCard } from "@/components/Facility";
-import { listFacilities } from "@/lib/data";
+import { availabilityToday, listFacilities } from "@/lib/data";
 
 export default function RentCourtsPage() {
   return (
@@ -26,10 +26,11 @@ export default function RentCourtsPage() {
 
 async function Courts() {
   await connection();
-  const courts = [...(await listFacilities({ type: "basketball" })), ...(await listFacilities({ type: "football" }))];
+  const courts = await listFacilities({ type: "court" });
+  const status = await availabilityToday(courts);
   return (
     <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      {courts.map((f, i) => <FacilityCard key={f.id} f={f} index={i} />)}
+      {courts.map((f, i) => <FacilityCard key={f.id} f={f} index={i} status={status.get(Number(f.id))} />)}
     </div>
   );
 }

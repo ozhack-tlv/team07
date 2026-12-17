@@ -23,6 +23,7 @@ export async function submitBooking(_prev: BookingState, fd: FormData): Promise<
     facilityId: Number(fd.get("facilityId")),
     name, email, phone,
     purpose: s("purpose", 300),
+    activity: s("activity", 40),
     date: s("date", 10),
     start, end,
   });

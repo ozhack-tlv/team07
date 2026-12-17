@@ -4,7 +4,7 @@ import { useActionState, useMemo, useState } from "react";
 import { submitBooking } from "@/app/actions";
 import { hourOverlapsBreak } from "@/lib/breaks";
 import { SubmitButton, keepFormOnSubmit } from "@/components/ui";
-import { type Facility, addDays, formatDate, formatHour, formatPrice, priceFor } from "@/lib/constants";
+import { type Facility, addDays, formatDate, formatHour, formatPrice, priceFor, splitList } from "@/lib/constants";
 import type { Availability } from "@/lib/data";
 
 const DAY_NAMES = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
@@ -13,6 +13,8 @@ export function BookingWidget({ facility: f, availability, today, isCourt }: { f
   const [state, action, busy] = useActionState(submitBooking, null);
   const [monthOffset, setMonthOffset] = useState(0);
   const [date, setDate] = useState<string | null>(null);
+  const activities = splitList(f.activities);
+  const [activity, setActivity] = useState(activities.length === 1 ? activities[0] : "");
   const [range, setRange] = useState<[number, number] | null>(null); // inclusive hours
 
   const nowHour = useMemo(() => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", hour12: false }).format(new Date())) % 24, []);
@@ -127,13 +129,32 @@ export function BookingWidget({ facility: f, availability, today, isCourt }: { f
           <input type="hidden" name="date" value={date} />
           <input type="hidden" name="start" value={range[0]} />
           <input type="hidden" name="end" value={range[1] + 1} />
+          <input type="hidden" name="activity" value={activity} />
+          {activities.length > 0 && (
+            <fieldset className="space-y-2">
+              <legend className="mb-1 text-sm font-bold">איזו פעילות?</legend>
+              <div className="flex flex-wrap gap-2">
+                {activities.map((a) => (
+                  <button type="button" key={a} onClick={() => setActivity(a)} className={`rounded-xl px-4 py-2 text-sm font-bold ring-1 transition ${activity === a ? "bg-brand text-white ring-brand" : "bg-white ring-navy/20 hover:ring-brand"}`}>{a}</button>
+                ))}
+              </div>
+              {activities.length > 1 && <p className="text-xs text-navy/55">ההזמנה חוסמת את כל המגרש, גם לפעילות האחרת.</p>}
+              {!activity && <p className="text-xs font-semibold text-rose-600">נא לבחור פעילות</p>}
+            </fieldset>
+          )}
 
           <div className="rounded-2xl bg-brand/10 p-4">
-            <div className="flex justify-between text-sm"><span>{hours} שעות × {formatPrice(f.price_per_hour)}</span><span>{formatPrice(price.base)}</span></div>
-            {price.discount > 0 && (
-              <div className="flex justify-between text-sm text-brand-dark"><span>הנחת משך {price.discount * 100}%</span><span>−{formatPrice(price.saved)}</span></div>
+            {price.total == null ? (
+              <div className="text-sm font-semibold">{hours} שעות · המחיר יקבע על ידי ההנהלה</div>
+            ) : (
+              <>
+                <div className="flex justify-between text-sm"><span>{hours} שעות × {formatPrice(f.price_per_hour!)}</span><span>{formatPrice(price.base!)}</span></div>
+                {price.discount > 0 && (
+                  <div className="flex justify-between text-sm text-brand-dark"><span>הנחת משך {price.discount * 100}%</span><span>−{formatPrice(price.saved)}</span></div>
+                )}
+                <div className="mt-2 flex justify-between border-t border-brand/20 pt-2 text-xl font-extrabold"><span>סה״כ</span><span>{formatPrice(price.total)}</span></div>
+              </>
             )}
-            <div className="mt-2 flex justify-between border-t border-brand/20 pt-2 text-xl font-extrabold"><span>סה״כ</span><span>{formatPrice(price.total)}</span></div>
             <div className="mt-1 text-xs text-navy/60">{formatHour(range[0])}–{formatHour(range[1] + 1)}</div>
           </div>
 
@@ -146,7 +167,7 @@ export function BookingWidget({ facility: f, availability, today, isCourt }: { f
           ))}
           <textarea name="purpose" rows={2} placeholder="מטרת ההשכרה (למשל: אימון קבוצת נוער)" className="w-full resize-none rounded-xl border-0 bg-sand px-4 py-3 ring-1 ring-navy/10 focus:ring-2 focus:ring-brand focus:outline-none" />
           {state?.error && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{state.error}</p>}
-          <SubmitButton className="w-full text-lg" pendingText="שולח בקשה..." busy={busy}>שליחת בקשת הזמנה</SubmitButton>
+          <SubmitButton className={`w-full text-lg ${activities.length > 0 && !activity ? "pointer-events-none opacity-50" : ""}`} pendingText="שולח בקשה..." busy={busy}>שליחת בקשת הזמנה</SubmitButton>
           <p className="text-center text-xs text-navy/55">ההזמנה תישלח לאישור הנהלת בית הספר. אין חיוב בשלב זה.</p>
         </form>
       )}

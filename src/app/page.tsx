@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { FacilityCard } from "@/components/Facility";
-import { FACILITY_TYPES, TYPE_KEYS, isFacilityType } from "@/lib/constants";
-import { listFacilities } from "@/lib/data";
+import { FacilityArt, FacilityCard } from "@/components/Facility";
+import { CATEGORIES, CATEGORY_KEYS, isCategory } from "@/lib/constants";
+import { availabilityToday, listFacilities } from "@/lib/data";
+import { listEquipment } from "@/lib/lending";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
@@ -54,7 +55,7 @@ export default function Home({ searchParams }: PageProps<"/">) {
       </section>
 
       <section id="facilities" className="mx-auto max-w-6xl scroll-mt-16 px-5 py-12">
-        <h2 className="mb-6 text-3xl font-extrabold">כיתות, אולמות ומתקנים להשכרה בתשלום</h2>
+        <h2 className="mb-6 text-3xl font-extrabold">מתקנים להשכרה בתשלום וציוד להשאלה</h2>
         <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-navy/5" />}>
           <Browse searchParams={searchParams} />
         </Suspense>
@@ -67,23 +68,27 @@ async function Browse({ searchParams }: { searchParams: PageProps<"/">["searchPa
   await connection();
   const sp = await searchParams;
   const one = (k: string) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]) ?? "";
-  const type = one("type");
+  const cat = isCategory(one("cat")) ? (one("cat") as keyof typeof CATEGORIES) : "";
   const q = one("q");
   const maxPrice = Number(one("maxPrice")) || undefined;
   const minCapacity = Number(one("minCapacity")) || undefined;
-  const facilities = await listFacilities({ q, type: isFacilityType(type) ? type : undefined, maxPrice, minCapacity });
-  const hasFilters = Boolean(q || type || maxPrice || minCapacity);
+  const isEquipment = cat === "equipment";
+  const facilities = isEquipment ? [] : await listFacilities({ q, types: cat ? [...CATEGORIES[cat].types] : undefined, maxPrice, minCapacity });
+  const status = await availabilityToday(facilities);
+  const equipment = isEquipment || !cat ? await listEquipment() : [];
+  const hasFilters = Boolean(q || cat || maxPrice || minCapacity);
   const field = "w-full rounded-xl border-0 bg-white px-4 py-2.5 ring-1 ring-navy/15 focus:ring-2 focus:ring-brand focus:outline-none";
+  const keep = { ...(q ? { q } : {}), ...(maxPrice ? { maxPrice } : {}), ...(minCapacity ? { minCapacity } : {}) };
 
   return (
     <>
       <div className="mb-5 flex flex-wrap gap-2">
-        {[["", "הכול", "✨"], ...TYPE_KEYS.map((k) => [k, FACILITY_TYPES[k].label, FACILITY_TYPES[k].emoji])].map(([k, label, emoji]) => (
+        {[["", "הכול", "✨"], ...CATEGORY_KEYS.map((k) => [k, CATEGORIES[k].label, CATEGORIES[k].emoji])].map(([k, label, emoji]) => (
           <Link
             key={k}
-            href={{ pathname: "/", query: { ...(k ? { type: k } : {}), ...(q ? { q } : {}), ...(maxPrice ? { maxPrice } : {}), ...(minCapacity ? { minCapacity } : {}) }, hash: "facilities" }}
+            href={{ pathname: "/", query: { ...(k ? { cat: k } : {}), ...keep }, hash: "facilities" }}
             className={`rounded-full px-4 py-2 text-sm font-semibold ring-1 transition ${
-              type === k ? "bg-navy text-white ring-navy" : "bg-white ring-navy/15 hover:ring-navy/40"
+              cat === k ? "bg-navy text-white ring-navy" : "bg-white ring-navy/15 hover:ring-navy/40"
             }`}
           >
             {emoji} {label}
@@ -91,22 +96,20 @@ async function Browse({ searchParams }: { searchParams: PageProps<"/">["searchPa
         ))}
       </div>
 
-      <form action="/" className="mb-8 grid gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-navy/10 sm:grid-cols-[2fr_1fr_1fr_auto]">
-        {type && <input type="hidden" name="type" value={type} />}
-        <input name="q" defaultValue={q} placeholder="🔎 חיפוש לפי שם או תיאור" className={field} />
-        <input name="maxPrice" type="number" min={0} defaultValue={maxPrice} placeholder="מחיר מקסימלי לשעה" className={field} />
-        <input name="minCapacity" type="number" min={0} defaultValue={minCapacity} placeholder="קיבולת מינימלית" className={field} />
-        <div className="flex gap-2">
-          <button className="rounded-xl bg-brand px-6 py-2.5 font-bold text-white transition hover:bg-brand-dark">סינון</button>
-          {hasFilters && (
-            <Link href="/#facilities" className="grid place-items-center rounded-xl px-3 text-sm text-navy/60 hover:bg-navy/5">
-              ניקוי
-            </Link>
-          )}
-        </div>
-      </form>
+      {!isEquipment && (
+        <form action="/" className="mb-8 grid gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-navy/10 sm:grid-cols-[2fr_1fr_1fr_auto]">
+          {cat && <input type="hidden" name="cat" value={cat} />}
+          <input name="q" defaultValue={q} placeholder="🔎 חיפוש לפי שם או תיאור" className={field} />
+          <input name="maxPrice" type="number" min={0} defaultValue={maxPrice} placeholder="מחיר מקסימלי לשעה" className={field} />
+          <input name="minCapacity" type="number" min={0} defaultValue={minCapacity} placeholder="קיבולת מינימלית" className={field} />
+          <div className="flex gap-2">
+            <button className="rounded-xl bg-brand px-6 py-2.5 font-bold text-white transition hover:bg-brand-dark">סינון</button>
+            {hasFilters && <Link href="/#facilities" className="grid place-items-center rounded-xl px-3 text-sm text-navy/60 hover:bg-navy/5">ניקוי</Link>}
+          </div>
+        </form>
+      )}
 
-      {facilities.length === 0 ? (
+      {!isEquipment && (facilities.length === 0 ? (
         <div className="rounded-2xl bg-white py-16 text-center ring-1 ring-navy/10">
           <p className="text-5xl">🔍</p>
           <p className="mt-3 text-lg font-bold">לא נמצאו מתקנים מתאימים</p>
@@ -114,10 +117,31 @@ async function Browse({ searchParams }: { searchParams: PageProps<"/">["searchPa
         </div>
       ) : (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {facilities.map((f, i) => (
-            <FacilityCard key={f.id} f={f} index={i} />
-          ))}
+          {facilities.map((f, i) => <FacilityCard key={f.id} f={f} index={i} status={status.get(Number(f.id))} />)}
         </div>
+      ))}
+
+      {equipment.length > 0 && (
+        <section className={isEquipment ? "" : "mt-14"}>
+          <h2 className="mb-1 text-2xl font-extrabold">🎒 ציוד ספורט להשאלה</h2>
+          <p className="mb-5 text-navy/65">השאלה בלבד, חינם, בזמן הפסקות ובתעודת זהות. <Link href="/equipment" className="font-bold text-amber-700 underline">למסך ההשאלה</Link></p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {equipment.map((e) => (
+              <Link key={e.id} href="/equipment" className="group overflow-hidden rounded-2xl bg-amber-50 ring-1 ring-amber-200 transition hover:-translate-y-1 hover:shadow-lg">
+                {e.image_id ? (
+                  <FacilityArt type="court" imageId={e.image_id} alt={e.image_alt} label={e.name} className="h-28 w-full" />
+                ) : (
+                  <div className="grid h-28 place-items-center bg-gradient-to-br from-amber-300 to-amber-500 text-5xl" role="img" aria-label={`${e.name}: תמונה תתווסף בקרוב`}>🎒</div>
+                )}
+                <div className="p-4">
+                  <div className="font-bold">{e.name}</div>
+                  <div className="mt-1 text-sm text-navy/70">{e.quantity === 0 ? "כמות טרם הוגדרה" : `${e.available} מתוך ${e.quantity} פנויים`}</div>
+                  <span className="mt-2 inline-block rounded-full bg-amber-200 px-2.5 py-0.5 text-xs font-bold text-amber-900">השאלה · לא השכרה</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
     </>
   );

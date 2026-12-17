@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { activeLoans, listEquipment, loanHistory, type Loan } from "@/lib/lending";
 import { AdminShell } from "../AdminShell";
-import { addItemAction, returnBatchAction, returnLoanAction, toggleItemAction } from "../lending-actions";
+import { ImageManager } from "@/components/ImageList";
+import { listAllMedia } from "@/lib/media";
+import { addItemAction, returnBatchAction, returnLoanAction, setQuantityAction, toggleItemAction } from "../lending-actions";
 
 const dt = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 const tm = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
@@ -23,7 +25,7 @@ function groupByBatch(loans: Loan[]) {
 }
 
 async function Content() {
-  const [active, history, items] = await Promise.all([activeLoans(), loanHistory(60), listEquipment(true)]);
+  const [active, history, items, media] = await Promise.all([activeLoans(), loanHistory(60), listEquipment(true), listAllMedia("equipment")]);
   const overdue = active.filter((l) => l.overdue).length;
   const input = "rounded-lg bg-sand px-3 py-2 text-sm ring-1 ring-navy/10";
   return (
@@ -50,7 +52,7 @@ async function Content() {
               <ul className="mt-3 flex flex-wrap gap-2">
                 {g.map((l) => (
                   <li key={l.id} className="flex items-center gap-2 rounded-xl bg-amber-50 py-1.5 ps-3 pe-1.5 text-sm ring-1 ring-amber-200">
-                    {l.item_name}
+                    {l.item_name}{l.quantity > 1 && <span className="text-navy/50"> #{l.unit_no}</span>}
                     <form action={returnLoanAction}><input type="hidden" name="id" value={l.id} /><button className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700">סימון כהוחזר</button></form>
                   </li>
                 ))}
@@ -69,7 +71,7 @@ async function Content() {
             <tbody>
               {history.map((l) => (
                 <tr key={l.id} className="border-b border-navy/5 last:border-0">
-                  <td className="p-3 font-semibold">{l.item_name}</td>
+                  <td className="p-3 font-semibold">{l.item_name}{l.quantity > 1 && <span className="font-normal text-navy/50"> #{l.unit_no}</span>}</td>
                   <td className="p-3">{l.student_name} <span className="text-navy/50">{l.class_name}</span></td>
                   <td className="p-3 font-mono" dir="ltr">{l.student_id}</td>
                   <td className="p-3">{dt.format(new Date(l.borrowed_at))}</td>
@@ -85,16 +87,25 @@ async function Content() {
       <section>
         <h2 className="mb-4 text-2xl font-extrabold">🧰 מלאי הציוד</h2>
         <form action={addItemAction} className="mb-4 flex flex-wrap gap-2 rounded-2xl bg-white p-4 ring-1 ring-navy/10">
-          <input name="name" required placeholder="שם פריט (למשל: כדורסל #4)" className={`${input} min-w-48 flex-1`} />
+          <input name="name" required placeholder="שם פריט (למשל: מחבטי פריסבי)" className={`${input} min-w-48 flex-1`} />
           <input name="category" placeholder="קטגוריה" className={input} />
+          <input name="quantity" type="number" min={0} defaultValue={0} aria-label="כמות" className={`${input} w-24`} />
           <button className="rounded-lg bg-amber-500 px-5 py-2 text-sm font-bold text-white hover:bg-amber-600">הוספת פריט</button>
         </form>
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="space-y-3">
           {items.map((i) => (
-            <li key={i.id} className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm ring-1 ring-navy/10">
-              <span className={`flex-1 font-semibold ${i.active ? "" : "text-navy/40 line-through"}`}>{i.name}</span>
-              <span className={`rounded-full px-2 py-0.5 text-xs ${i.borrowed ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>{i.borrowed ? "מושאל" : "במלאי"}</span>
-              <form action={toggleItemAction}><input type="hidden" name="id" value={i.id} /><input type="hidden" name="active" value={String(!i.active)} /><button className="text-xs text-navy/60 underline">{i.active ? "הסתרה" : "החזרה"}</button></form>
+            <li key={i.id} className="rounded-xl bg-white p-4 ring-1 ring-navy/10">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className={`flex-1 font-bold ${i.active ? "" : "text-navy/40 line-through"}`}>{i.name} <span className="text-sm font-normal text-navy/50">· {i.category}</span></span>
+                <span className="text-sm">מושאלים <b>{i.borrowed}</b> · פנויים <b>{i.available}</b> מתוך <b>{i.quantity}</b></span>
+                <form action={setQuantityAction} className="flex items-center gap-1">
+                  <input type="hidden" name="id" value={i.id} />
+                  <label className="text-xs">כמות כוללת <input name="quantity" type="number" min={0} defaultValue={i.quantity} className={`${input} w-20`} /></label>
+                  <button className="rounded-lg bg-navy px-3 py-2 text-xs font-bold text-white">עדכון</button>
+                </form>
+                <form action={toggleItemAction}><input type="hidden" name="id" value={i.id} /><input type="hidden" name="active" value={String(!i.active)} /><button className="text-xs text-navy/60 underline">{i.active ? "הסתרה" : "החזרה"}</button></form>
+              </div>
+              <details className="mt-2"><summary className="cursor-pointer text-sm font-semibold text-brand">📷 תמונות {media.get(Number(i.id))?.length ? `(${media.get(Number(i.id))!.length})` : ""}</summary><div className="mt-3"><ImageManager kind="equipment" ownerId={i.id} images={media.get(Number(i.id)) ?? []} /></div></details>
             </li>
           ))}
         </ul>

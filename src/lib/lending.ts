@@ -21,58 +21,86 @@ async function dayIsBlocked(date: string, facilityId: number | null) {
   return rows.length > 0;
 }
 
-// ---------- equipment ----------
+// ---------- equipment (lending by available quantity; every unit is tracked individually) ----------
 
-export type EquipmentItem = { id: number; name: string; category: string; active: boolean; borrowed: boolean };
+export type EquipmentItem = {
+  id: number; name: string; category: string; active: boolean;
+  quantity: number; borrowed: number; available: number;
+  image_id: number | string | null; image_alt: string | null;
+};
 
 export async function listEquipment(includeInactive = false): Promise<EquipmentItem[]> {
   const rows = await sql`
-    select i.id, i.name, i.category, i.active,
-      exists (select 1 from equipment_loans l where l.item_id = i.id and l.returned_at is null) as borrowed
-    from equipment_items i where (${includeInactive} or i.active) order by i.category, i.id`;
-  return rows as EquipmentItem[];
+    select i.id, i.name, i.category, i.active, i.quantity,
+      (select count(*)::int from equipment_loans l where l.item_id = i.id and l.returned_at is null) as borrowed,
+      (select m.id from media m where m.owner_kind = 'equipment' and m.owner_id = i.id order by m.is_main desc, m.sort_order, m.id limit 1) as image_id,
+      (select m.alt from media m where m.owner_kind = 'equipment' and m.owner_id = i.id order by m.is_main desc, m.sort_order, m.id limit 1) as image_alt
+    from equipment_items i where (${includeInactive} or i.active) order by i.id`;
+  return rows.map((r) => ({ ...r, available: Math.max(0, Number(r.quantity) - Number(r.borrowed)) })) as EquipmentItem[];
 }
 
 export type BorrowResult =
   | { ok: true; items: string[]; breakNo: number; dueTime: string }
   | { ok: false; error: string };
 
-export async function borrowEquipment(input: { itemIds: number[]; name: string; idNumber: string; className: string }): Promise<BorrowResult> {
+export async function borrowEquipment(input: { items: { itemId: number; qty: number }[]; name: string; idNumber: string; className: string }): Promise<BorrowResult> {
   const now = serverNow();
   const brk = currentBreak(now);
   if (!brk) return { ok: false, error: "השאלת ציוד אפשרית רק בזמן הפסקה (09:50–10:20, 11:50–12:10, 13:30–13:50) בימים א׳–ה׳" };
   if (await dayIsBlocked(now.date, null)) return { ok: false, error: "בית הספר סגור היום, אין השאלות" };
   if (input.name.trim().length < 2) return { ok: false, error: "נא למלא שם מלא" };
   if (!isValidIsraeliId(input.idNumber)) return { ok: false, error: "מספר תעודת הזהות לא תקין" };
-  const ids = [...new Set(input.itemIds)].filter(Number.isInteger);
-  if (ids.length === 0) return { ok: false, error: "נא לבחור לפחות פריט אחד" };
-  if (ids.length > 4) return { ok: false, error: "אפשר לשאול עד 4 פריטים בבת אחת" };
 
-  const items = await sql`select id, name from equipment_items where id = any(${ids}::bigint[]) and active`;
-  if (items.length !== ids.length) return { ok: false, error: "אחד הפריטים לא קיים" };
+  const wanted = new Map<number, number>();
+  for (const i of input.items) {
+    if (Number.isInteger(i.itemId) && Number.isInteger(i.qty) && i.qty > 0) wanted.set(i.itemId, (wanted.get(i.itemId) ?? 0) + i.qty);
+  }
+  const total = [...wanted.values()].reduce((a, b) => a + b, 0);
+  if (total === 0) return { ok: false, error: "נא לבחור לפחות פריט אחד" };
+  if (total > 6) return { ok: false, error: "אפשר לשאול עד 6 יחידות בבת אחת" };
+
+  const current = await listEquipment();
+  for (const [id, qty] of wanted) {
+    const it = current.find((c) => Number(c.id) === id);
+    if (!it) return { ok: false, error: "אחד הפריטים לא קיים" };
+    if (it.quantity === 0) return { ok: false, error: `הכמות של "${it.name}" טרם הוגדרה` };
+    if (qty > it.available) return { ok: false, error: it.available === 0 ? `"${it.name}" כבר הושאל כולו` : `נשארו רק ${it.available} יחידות של "${it.name}"` };
+  }
 
   const batch = randomUUID();
   const borrowedAt = `${now.date} ${hhmm(now.minutes)}`;
   const dueAt = `${now.date} ${brk.end}`;
+  const entries = [...wanted.entries()];
   try {
-    await sql.transaction(
-      ids.map(
-        (id) => sql`insert into equipment_loans (batch, item_id, student_name, student_id, class_name, loan_date, break_no, borrowed_at, due_at)
-          values (${batch}::uuid, ${id}, ${input.name.trim()}, ${input.idNumber.padStart(9, "0")}, ${input.className.trim()}, ${now.date}::date, ${brk.no},
-            (${borrowedAt}::timestamp at time zone 'Asia/Jerusalem'), (${dueAt}::timestamp at time zone 'Asia/Jerusalem'))`,
+    // Each unit gets the lowest free unit number; a unique index per (item, unit) guarantees no unit is lent twice.
+    const results = await sql.transaction(
+      entries.map(
+        ([id, qty]) => sql`insert into equipment_loans (batch, item_id, unit_no, student_name, student_id, class_name, loan_date, break_no, borrowed_at, due_at)
+          select ${batch}::uuid, ${id}, u.n, ${input.name.trim()}, ${input.idNumber.padStart(9, "0")}, ${input.className.trim()}, ${now.date}::date, ${brk.no},
+            (${borrowedAt}::timestamp at time zone 'Asia/Jerusalem'), (${dueAt}::timestamp at time zone 'Asia/Jerusalem')
+          from generate_series(1, (select quantity from equipment_items where id = ${id} and active)) as u(n)
+          where not exists (select 1 from equipment_loans l where l.item_id = ${id} and l.unit_no = u.n and l.returned_at is null)
+          order by u.n limit ${qty}
+          returning id`,
       ),
     );
+    if (results.some((r, i) => (r as unknown[]).length !== entries[i][1])) {
+      await sql`delete from equipment_loans where batch = ${batch}::uuid`;
+      return { ok: false, error: "הציוד נתפס בינתיים על ידי מישהו אחר. רעננו את הדף ובחרו שוב." };
+    }
   } catch (e) {
-    if ((e as { code?: string }).code === "23505") return { ok: false, error: "אחד הפריטים כבר הושאל למישהו אחר. רעננו את הדף ובחרו שוב." };
+    if ((e as { code?: string }).code === "23505") return { ok: false, error: "הציוד כבר הושאל למישהו אחר. רעננו את הדף ובחרו שוב." };
     throw e;
   }
-  return { ok: true, items: items.map((i) => String(i.name)), breakNo: brk.no, dueTime: brk.end };
+  return { ok: true, items: entries.map(([id, q]) => `${current.find((c) => Number(c.id) === id)!.name} × ${q}`), breakNo: brk.no, dueTime: brk.end };
 }
 
 export type Loan = {
   id: number;
   batch: string;
   item_name: string;
+  unit_no: number;
+  quantity: number;
   category: string;
   student_name: string;
   student_id: string;
@@ -85,15 +113,17 @@ export type Loan = {
 };
 
 export async function activeLoans(): Promise<Loan[]> {
-  const rows = await sql`select l.id, l.batch::text as batch, i.name as item_name, i.category, l.student_name, l.student_id, l.class_name,
-    l.break_no, l.borrowed_at, l.due_at, l.returned_at, (l.returned_at is null and l.due_at < now()) as overdue from equipment_loans l join equipment_items i on i.id = l.item_id
+  const rows = await sql`select l.id, l.batch::text as batch, i.name as item_name, l.unit_no, i.quantity, i.category, l.student_name, l.student_id, l.class_name,
+    l.break_no, l.borrowed_at, l.due_at, l.returned_at, (l.returned_at is null and l.due_at < now()) as overdue
+    from equipment_loans l join equipment_items i on i.id = l.item_id
     where l.returned_at is null order by l.borrowed_at desc, l.id`;
   return rows as Loan[];
 }
 
 export async function loanHistory(limit = 100): Promise<Loan[]> {
-  const rows = await sql`select l.id, l.batch::text as batch, i.name as item_name, i.category, l.student_name, l.student_id, l.class_name,
-    l.break_no, l.borrowed_at, l.due_at, l.returned_at, (l.returned_at is null and l.due_at < now()) as overdue from equipment_loans l join equipment_items i on i.id = l.item_id
+  const rows = await sql`select l.id, l.batch::text as batch, i.name as item_name, l.unit_no, i.quantity, i.category, l.student_name, l.student_id, l.class_name,
+    l.break_no, l.borrowed_at, l.due_at, l.returned_at, (l.returned_at is null and l.due_at < now()) as overdue
+    from equipment_loans l join equipment_items i on i.id = l.item_id
     where l.returned_at is not null order by l.returned_at desc limit ${limit}`;
   return rows as Loan[];
 }
@@ -106,8 +136,12 @@ export async function returnBatch(batch: string) {
   await sql`update equipment_loans set returned_at = now() where batch = ${batch}::uuid and returned_at is null`;
 }
 
-export async function addEquipmentItem(name: string, category: string) {
-  await sql`insert into equipment_items (name, category) values (${name}, ${category || "כללי"})`;
+export async function addEquipmentItem(name: string, category: string, quantity: number) {
+  await sql`insert into equipment_items (name, category, quantity) values (${name}, ${category || "כללי"}, ${Math.max(0, quantity)})`;
+}
+
+export async function setEquipmentQuantity(id: number, quantity: number) {
+  await sql`update equipment_items set quantity = ${Math.max(0, quantity)} where id = ${id}`;
 }
 
 export async function setEquipmentActive(id: number, active: boolean) {
@@ -118,8 +152,8 @@ export async function setEquipmentActive(id: number, active: boolean) {
 
 export async function listBreakCourts(includeDisabled = false): Promise<Facility[]> {
   const rows = await sql`
-    select id, name, type, description, capacity, price_per_hour, open_hour, close_hour, equipment, active, break_free
-    from facilities where active and type in ('basketball','football') and (${includeDisabled} or break_free) order by id`;
+    select id, name, type, description, capacity, price_per_hour, open_hour, close_hour, equipment, active, break_free, location, activities, null::bigint as image_id, null::text as image_alt
+    from facilities where active and type = 'court' and (${includeDisabled} or break_free) order by id`;
   return rows as Facility[];
 }
 
@@ -175,7 +209,7 @@ export async function cancelBreakReservation(id: number) {
 }
 
 export async function setBreakFree(facilityId: number, value: boolean) {
-  await sql`update facilities set break_free = ${value} where id = ${facilityId} and type in ('basketball','football')`;
+  await sql`update facilities set break_free = ${value} where id = ${facilityId} and type = 'court'`;
 }
 
 export { BREAKS };

@@ -7,7 +7,7 @@ export type BorrowState = { error?: string; success?: { items: string[]; breakNo
 
 export async function borrowAction(_prev: BorrowState, fd: FormData): Promise<BorrowState> {
   const res = await borrowEquipment({
-    itemIds: fd.getAll("item").map(Number),
+    items: fd.getAll("item").map((v) => { const [id, qty] = String(v).split(":").map(Number); return { itemId: id, qty }; }),
     name: String(fd.get("name") ?? "").slice(0, 80),
     idNumber: String(fd.get("idNumber") ?? "").replace(/\D/g, ""),
     className: String(fd.get("className") ?? "").slice(0, 20),
