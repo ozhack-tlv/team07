@@ -40,13 +40,18 @@
   --color-muted: #9db5af;
   --color-dim: #3e5a54;
   --color-line: #1e2e2a;
+  --color-navy: #0f1b33;
+  --color-brand: #0d7a63;
+  --color-brand-dark: #095c4a;
+  --color-sand: #f7f5ef;
+  --color-accent: #f59e0b;
   --font-sans: "Heebo", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 body {
-  background: var(--color-ink);
-  color: var(--color-paper);
+  background: var(--color-sand);
+  color: var(--color-navy);
   font-family: var(--font-sans);
 }
 
@@ -64,3 +69,8 @@ body {
   vertical-align: -0.12em;
   animation: blink 1.1s steps(1) infinite;
 }
+
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .5s ease both; }
+@keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+.pop { animation: pop .25s ease both; }
