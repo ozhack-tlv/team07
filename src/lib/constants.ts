@@ -7,7 +7,6 @@ export const FACILITY_TYPES = {
   auditorium: { label: "אולמות", emoji: "🎭", from: "#9333ea", to: "#c084fc" },
   meeting: { label: "חדרי ישיבות", emoji: "💼", from: "#0369a1", to: "#38bdf8" },
   other: { label: "חללים נוספים", emoji: "🎵", from: "#be185d", to: "#f472b6" },
-  equipment: { label: "ציוד ספורט", emoji: "🎽", from: "#b45309", to: "#fbbf24" },
 } as const;
 
 export type FacilityType = keyof typeof FACILITY_TYPES;
@@ -33,6 +32,7 @@ export type Facility = {
   close_hour: number;
   equipment: string;
   active: boolean;
+  break_free: boolean;
 };
 
 export type Booking = {

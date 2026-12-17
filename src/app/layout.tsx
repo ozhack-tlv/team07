@@ -12,17 +12,20 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="he" dir="rtl" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
         <header className="sticky top-0 z-30 border-b border-navy/10 bg-sand/85 backdrop-blur">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 py-3">
             <Link href="/" className="flex items-center gap-2 text-xl font-extrabold tracking-tight">
               <span className="grid size-9 place-items-center rounded-xl bg-brand text-white">O</span>
               <span dir="ltr">
                 Oz<span className="text-brand">Space</span>
               </span>
             </Link>
-            <nav className="flex items-center gap-1 text-sm font-medium sm:gap-2">
-              <Link href="/#facilities" className="rounded-lg px-3 py-2 hover:bg-navy/5">מתקנים</Link>
-              <Link href="/my-bookings" className="rounded-lg px-3 py-2 hover:bg-navy/5">ההזמנות שלי</Link>
-              <Link href="/admin" className="rounded-lg bg-navy px-3 py-2 text-white hover:bg-navy/85">ניהול</Link>
+            <nav className="flex flex-wrap items-center gap-1 text-xs font-medium sm:text-sm">
+              <Link href="/equipment" className="rounded-lg px-2.5 py-2 text-amber-800 hover:bg-amber-100">🎒 השאלת ציוד</Link>
+              <Link href="/courts/breaks" className="rounded-lg px-2.5 py-2 text-emerald-800 hover:bg-emerald-100">🆓 מגרשים בהפסקות</Link>
+              <Link href="/courts/rent" className="rounded-lg px-2.5 py-2 text-indigo-800 hover:bg-indigo-100">💳 השכרת מגרשים</Link>
+              <Link href="/#facilities" className="rounded-lg px-2.5 py-2 hover:bg-navy/5">כיתות ואולמות</Link>
+              <Link href="/my-bookings" className="rounded-lg px-2.5 py-2 hover:bg-navy/5">ההזמנות שלי</Link>
+              <Link href="/admin" className="rounded-lg bg-navy px-2.5 py-2 text-white hover:bg-navy/85">ניהול</Link>
             </nav>
           </div>
         </header>

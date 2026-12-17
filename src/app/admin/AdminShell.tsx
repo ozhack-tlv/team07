@@ -5,7 +5,9 @@ import { isAdmin } from "@/lib/admin-auth";
 import { LoginForm } from "./LoginForm";
 
 const TABS = [
-  ["/admin", "📊 לוח בקרה"],
+  ["/admin", "💳 הזמנות בתשלום"],
+  ["/admin/equipment", "🎒 השאלות ציוד"],
+  ["/admin/breaks", "🆓 מגרשים בהפסקות"],
   ["/admin/facilities", "🏟️ מתקנים"],
   ["/admin/blocks", "⛔ חסימת תאריכים"],
 ] as const;

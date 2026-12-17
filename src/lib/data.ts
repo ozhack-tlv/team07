@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "@/lib/db";
+import { hourOverlapsBreak } from "@/lib/breaks";
 import {
   type Booking,
   type BookingStatus,
@@ -19,7 +20,7 @@ export type Filters = { q?: string; type?: string; maxPrice?: number; minCapacit
 export async function listFacilities(f: Filters = {}, includeInactive = false): Promise<Facility[]> {
   const q = f.q?.trim() ? `%${f.q.trim()}%` : null;
   const rows = await sql`
-    select id, name, type, description, capacity, price_per_hour, open_hour, close_hour, equipment, active
+    select id, name, type, description, capacity, price_per_hour, open_hour, close_hour, equipment, active, break_free
     from facilities
     where (${includeInactive} or active)
       and (${q}::text is null or name ilike ${q} or description ilike ${q})
@@ -33,7 +34,7 @@ export async function listFacilities(f: Filters = {}, includeInactive = false): 
 export async function getFacility(id: number): Promise<Facility | null> {
   if (!Number.isInteger(id)) return null;
   const rows = await sql`
-    select id, name, type, description, capacity, price_per_hour, open_hour, close_hour, equipment, active
+    select id, name, type, description, capacity, price_per_hour, open_hour, close_hour, equipment, active, break_free
     from facilities where id = ${id}`;
   return (rows[0] as Facility) ?? null;
 }
@@ -76,6 +77,10 @@ export async function createBooking(b: NewBooking): Promise<{ ok: true; id: numb
   if (b.date < today || (b.date === today && b.start <= hourNowIL())) return { ok: false, error: "אי אפשר להזמין זמן שכבר עבר" };
   if (b.start < facility.open_hour || b.end > facility.close_hour || b.end <= b.start) {
     return { ok: false, error: "השעות שנבחרו מחוץ לשעות הפעילות של המתקן" };
+  }
+  // Paid court rental is only OUTSIDE the school breaks (breaks are free and booked separately).
+  if ((facility.type === "basketball" || facility.type === "football") && Array.from({ length: b.end - b.start }, (_, i) => b.start + i).some((h) => hourOverlapsBreak(h, b.date))) {
+    return { ok: false, error: "השכרה בתשלום אפשרית רק מחוץ לשעות ההפסקות (09:50–10:20, 11:50–12:10, 13:30–13:50)" };
   }
   const total = priceFor(facility.price_per_hour, b.end - b.start).total;
   try {
@@ -170,7 +175,7 @@ export async function getStats(): Promise<Stats> {
   return { revenue, pendingRevenue, counts, monthRevenue, topFacilities: top as Stats["topFacilities"], byDay: days as Stats["byDay"] };
 }
 
-export type FacilityInput = Omit<Facility, "id" | "active"> & { type: FacilityType };
+export type FacilityInput = Omit<Facility, "id" | "active" | "break_free"> & { type: FacilityType };
 
 export async function saveFacility(id: number | null, f: FacilityInput, active = true) {
   if (id) {

@@ -27,6 +27,7 @@ async function Content({ params }: { params: PageProps<"/facilities/[id]">["para
   if (!f || !f.active) notFound();
   const availability = await getAvailability(f.id);
   const t = FACILITY_TYPES[f.type];
+  const isCourt = f.type === "basketball" || f.type === "football";
   const items = f.equipment.split(",").map((s) => s.trim()).filter(Boolean);
 
   return (
@@ -53,6 +54,10 @@ async function Content({ params }: { params: PageProps<"/facilities/[id]">["para
             </div>
           </div>
         )}
+        <div className="rounded-2xl bg-indigo-50 p-4 text-sm text-indigo-900 ring-1 ring-indigo-200">
+          💳 <b>השכרה בתשלום</b> לגורמים חיצוניים, באישור ההנהלה.
+          {isCourt && <> מחוץ לשעות ההפסקות בלבד. תלמידים משתמשים במגרש <Link href="/courts/breaks" className="font-bold underline">בחינם בהפסקות</Link>.</>}
+        </div>
         <div className="rounded-2xl bg-brand/10 p-5 text-sm">
           <h2 className="mb-2 font-bold text-brand-dark">💡 מחיר דינמי: ככל שמזמינים יותר, משלמים פחות</h2>
           <ul className="space-y-1 text-navy/75">
@@ -62,7 +67,7 @@ async function Content({ params }: { params: PageProps<"/facilities/[id]">["para
           </ul>
         </div>
       </div>
-      <BookingWidget facility={f} availability={availability} today={todayIL()} />
+      <BookingWidget isCourt={isCourt} facility={f} availability={availability} today={todayIL()} />
     </div>
   );
 }

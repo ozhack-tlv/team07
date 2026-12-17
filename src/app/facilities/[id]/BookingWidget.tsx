@@ -2,14 +2,15 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { submitBooking } from "@/app/actions";
-import { SubmitButton } from "@/components/ui";
+import { hourOverlapsBreak } from "@/lib/breaks";
+import { SubmitButton, keepFormOnSubmit } from "@/components/ui";
 import { type Facility, addDays, formatDate, formatHour, formatPrice, priceFor } from "@/lib/constants";
 import type { Availability } from "@/lib/data";
 
 const DAY_NAMES = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 
-export function BookingWidget({ facility: f, availability, today }: { facility: Facility; availability: Availability; today: string }) {
-  const [state, action] = useActionState(submitBooking, null);
+export function BookingWidget({ facility: f, availability, today, isCourt }: { facility: Facility; availability: Availability; today: string; isCourt: boolean }) {
+  const [state, action, busy] = useActionState(submitBooking, null);
   const [monthOffset, setMonthOffset] = useState(0);
   const [date, setDate] = useState<string | null>(null);
   const [range, setRange] = useState<[number, number] | null>(null); // inclusive hours
@@ -21,6 +22,7 @@ export function BookingWidget({ facility: f, availability, today }: { facility: 
   const takenHours = (d: string) => {
     const set = new Set<number>();
     for (const b of availability.booked) if (b.date === d) for (let h = b.start; h < b.end; h++) set.add(h);
+    if (isCourt) for (const h of allHours) if (hourOverlapsBreak(h, d)) set.add(h);
     if (d === today) for (let h = 0; h <= nowHour; h++) set.add(h);
     return set;
   };
@@ -115,12 +117,12 @@ export function BookingWidget({ facility: f, availability, today }: { facility: 
               );
             })}
           </div>
-          <p className="mt-2 text-xs text-navy/55">לחיצה על שעת התחלה ואז על שעת סיום (השעה האחרונה כלולה).</p>
+          <p className="mt-2 text-xs text-navy/55">לחיצה על שעת התחלה ואז על שעת סיום (השעה האחרונה כלולה).{isCourt && " שעות שחופפות להפסקות (בימים א׳–ה׳) סגורות להשכרה בתשלום."}</p>
         </div>
       )}
 
       {range && date && (
-        <form action={action} className="pop mt-5 space-y-3">
+        <form onSubmit={keepFormOnSubmit(action)} className="pop mt-5 space-y-3">
           <input type="hidden" name="facilityId" value={f.id} />
           <input type="hidden" name="date" value={date} />
           <input type="hidden" name="start" value={range[0]} />
@@ -144,7 +146,7 @@ export function BookingWidget({ facility: f, availability, today }: { facility: 
           ))}
           <textarea name="purpose" rows={2} placeholder="מטרת ההשכרה (למשל: אימון קבוצת נוער)" className="w-full resize-none rounded-xl border-0 bg-sand px-4 py-3 ring-1 ring-navy/10 focus:ring-2 focus:ring-brand focus:outline-none" />
           {state?.error && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{state.error}</p>}
-          <SubmitButton className="w-full text-lg" pendingText="שולח בקשה...">שליחת בקשת הזמנה</SubmitButton>
+          <SubmitButton className="w-full text-lg" pendingText="שולח בקשה..." busy={busy}>שליחת בקשת הזמנה</SubmitButton>
           <p className="text-center text-xs text-navy/55">ההזמנה תישלח לאישור הנהלת בית הספר. אין חיוב בשלב זה.</p>
         </form>
       )}

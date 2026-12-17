@@ -14,21 +14,18 @@ export default function Home({ searchParams }: PageProps<"/">) {
         <div className="relative mx-auto max-w-6xl px-5 py-16 sm:py-24">
           <p className="rise mb-4 w-fit rounded-full bg-white/10 px-4 py-1.5 text-sm">🏫 בית הספר עמוס עוז · תל אביב</p>
           <h1 className="rise max-w-3xl text-4xl font-extrabold leading-[1.15] sm:text-6xl">
-            מגרשים, אולמות וכיתות <span className="text-accent">להשכרה</span>, בקליק.
+            ציוד, מגרשים ואולמות: <span className="text-accent">השאלה, שימוש חופשי והשכרה</span>.
           </h1>
           <p className="rise mt-5 max-w-xl text-lg text-white/75">
-            בדקו זמינות ביומן, חשבו מחיר מיידית ושלחו בקשת הזמנה. אישור מהיר מהנהלת בית הספר.
+            שלושה שירותים נפרדים: תלמידים שואלים ציוד בהפסקות, משתמשים במגרשים בחינם בהפסקות, וגורמים חיצוניים שוכרים מתקנים בתשלום.
           </p>
           <div className="rise mt-8 flex flex-wrap gap-3">
-            <Link href="#facilities" className="rounded-xl bg-accent px-6 py-3 font-bold text-navy transition hover:brightness-110">
-              לצפייה במתקנים
-            </Link>
-            <Link href="/my-bookings" className="rounded-xl bg-white/10 px-6 py-3 font-bold transition hover:bg-white/20">
-              ההזמנות שלי
+            <Link href="#services" className="rounded-xl bg-accent px-6 py-3 font-bold text-navy transition hover:brightness-110">
+              מה אתם צריכים?
             </Link>
           </div>
           <div className="mt-12 grid max-w-xl grid-cols-3 gap-4 text-center">
-            {[["10+", "מתקנים"], ["₪40", "החל מ-/שעה"], ["20%", "הנחה על 6+ שעות"]].map(([n, l]) => (
+            {[["3", "הפסקות ביום"], ["₪0", "ציוד ומגרשים בהפסקות"], ["20%", "הנחה על 6+ שעות"]].map(([n, l]) => (
               <div key={l} className="rounded-2xl bg-white/10 px-3 py-4">
                 <div className="text-2xl font-extrabold">{n}</div>
                 <div className="text-xs text-white/70">{l}</div>
@@ -38,8 +35,26 @@ export default function Home({ searchParams }: PageProps<"/">) {
         </div>
       </section>
 
+      <section id="services" className="mx-auto max-w-6xl scroll-mt-16 px-5 pt-12">
+        <div className="grid gap-5 md:grid-cols-3">
+          {[
+            ["/equipment", "🎒", "השאלת ציוד", "לתלמידים · חינם", "שואלים כדורים וציוד לזמן ההפסקה ומחזירים בסופה. נדרשת תעודת זהות.", "bg-amber-50 ring-amber-200 hover:ring-amber-400", "text-amber-800 bg-amber-100"],
+            ["/courts/breaks", "🆓", "מגרשים בהפסקות", "לתלמידים · חינם", "שומרים מגרש לאחת משלוש ההפסקות היומיות, בלי תשלום ובלי חפיפות.", "bg-emerald-50 ring-emerald-200 hover:ring-emerald-400", "text-emerald-800 bg-emerald-100"],
+            ["/courts/rent", "💳", "השכרת מגרשים בתשלום", "לגורמים חיצוניים · מחוץ להפסקות", "בוחרים תאריך ושעות, שולחים בקשה, וההנהלה מאשרת. מחיר לפי משך ההשכרה.", "bg-indigo-50 ring-indigo-200 hover:ring-indigo-400", "text-indigo-800 bg-indigo-100"],
+          ].map(([href, icon, title, tag, text, card, chip]) => (
+            <Link key={href} href={href} className={`rise group rounded-3xl p-6 ring-1 transition hover:-translate-y-1 hover:shadow-xl ${card}`}>
+              <div className="text-5xl transition group-hover:scale-110">{icon}</div>
+              <span className={`mt-4 inline-block rounded-full px-3 py-1 text-xs font-bold ${chip}`}>{tag}</span>
+              <h2 className="mt-2 text-2xl font-extrabold">{title}</h2>
+              <p className="mt-2 text-navy/70">{text}</p>
+              <p className="mt-4 font-bold">להמשך ←</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       <section id="facilities" className="mx-auto max-w-6xl scroll-mt-16 px-5 py-12">
-        <h2 className="mb-6 text-3xl font-extrabold">המתקנים שלנו</h2>
+        <h2 className="mb-6 text-3xl font-extrabold">כיתות, אולמות ומתקנים להשכרה בתשלום</h2>
         <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-navy/5" />}>
           <Browse searchParams={searchParams} />
         </Suspense>

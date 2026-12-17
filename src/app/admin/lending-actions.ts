@@ -1,0 +1,54 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { isAdmin } from "@/lib/admin-auth";
+import { addEquipmentItem, cancelBreakReservation, returnBatch, returnLoan, setBreakFree, setEquipmentActive } from "@/lib/lending";
+
+async function guard() {
+  if (!(await isAdmin())) redirect("/admin");
+}
+
+export async function returnLoanAction(fd: FormData) {
+  await guard();
+  await returnLoan(Number(fd.get("id")));
+  revalidatePath("/admin/equipment");
+  revalidatePath("/equipment");
+}
+
+export async function returnBatchAction(fd: FormData) {
+  await guard();
+  await returnBatch(String(fd.get("batch")));
+  revalidatePath("/admin/equipment");
+  revalidatePath("/equipment");
+}
+
+export async function addItemAction(fd: FormData) {
+  await guard();
+  const name = String(fd.get("name") ?? "").trim().slice(0, 80);
+  if (!name) return;
+  await addEquipmentItem(name, String(fd.get("category") ?? "").trim().slice(0, 40));
+  revalidatePath("/admin/equipment");
+  revalidatePath("/equipment");
+}
+
+export async function toggleItemAction(fd: FormData) {
+  await guard();
+  await setEquipmentActive(Number(fd.get("id")), fd.get("active") === "true");
+  revalidatePath("/admin/equipment");
+  revalidatePath("/equipment");
+}
+
+export async function cancelReservationAction(fd: FormData) {
+  await guard();
+  await cancelBreakReservation(Number(fd.get("id")));
+  revalidatePath("/admin/breaks");
+  revalidatePath("/courts/breaks");
+}
+
+export async function toggleBreakFreeAction(fd: FormData) {
+  await guard();
+  await setBreakFree(Number(fd.get("id")), fd.get("value") === "true");
+  revalidatePath("/admin/breaks");
+  revalidatePath("/courts/breaks");
+}
