@@ -1,9 +1,11 @@
 import { Suspense } from "react";
 import { getBreak } from "@/lib/breaks";
 import { FACILITY_TYPES, formatDate } from "@/lib/constants";
-import { listBreakCourts, upcomingBreakReservations } from "@/lib/lending";
+import { listBreakCourts, serverNow, upcomingBreakReservations } from "@/lib/lending";
+import { listTeachers } from "@/lib/teachers";
 import { AdminShell } from "../AdminShell";
 import { cancelReservationAction, toggleBreakFreeAction } from "../lending-actions";
+import { AdminReserveForm } from "./AdminReserveForm";
 
 export default function AdminBreaks() {
   return (
@@ -16,12 +18,12 @@ export default function AdminBreaks() {
 }
 
 async function Content() {
-  const [courts, reservations] = await Promise.all([listBreakCourts(true), upcomingBreakReservations()]);
+  const [courts, reservations, teachers] = await Promise.all([listBreakCourts(true), upcomingBreakReservations(undefined, true), listTeachers()]);
   return (
     <div className="space-y-10">
       <section>
-        <h2 className="mb-1 text-2xl font-extrabold">🆓 זמינות מגרשים בהפסקות</h2>
-        <p className="mb-4 text-sm text-navy/60">מגרש שכבוי לא יוצג לתלמידים לשמירה בהפסקות. לסגירת תאריך מסוים, השתמשו בלשונית ״חסימת תאריכים״.</p>
+        <h2 className="mb-1 text-2xl font-extrabold">🏟️ מגרשים זמינים לשמירה בהפסקות</h2>
+        <p className="mb-4 text-sm text-navy/60">מגרש שכבוי לא יופיע בלוח המורים. לסגירת תאריך מסוים, השתמשו בלשונית ״חסימת תאריכים״.</p>
         <ul className="grid gap-3 sm:grid-cols-2">
           {courts.map((c) => (
             <li key={c.id} className="flex items-center gap-3 rounded-2xl bg-white p-4 ring-1 ring-navy/10">
@@ -36,23 +38,26 @@ async function Content() {
           ))}
         </ul>
       </section>
-      <section>
-        <h2 className="mb-4 text-2xl font-extrabold">📋 שמירות מגרשים בהפסקות</h2>
+      <section className="space-y-4">
+        <h2 className="text-2xl font-extrabold">📋 הזמנות המורים</h2>
+        <AdminReserveForm
+          teachers={teachers.filter((t) => t.active).map((t) => ({ id: t.id, name: t.name }))}
+          courts={courts.filter((c) => c.break_free).map((c) => ({ id: Number(c.id), name: c.name }))}
+          today={serverNow().date}
+        />
         <ul className="space-y-2">
           {reservations.map((r) => {
             const b = getBreak(r.break_no);
             return (
-              <li key={r.id} className={`flex flex-wrap items-center gap-3 rounded-xl bg-white px-5 py-3 ring-1 ring-navy/10 ${r.status === "cancelled" ? "opacity-50" : ""}`}>
+              <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white px-5 py-3 ring-1 ring-navy/10">
                 <span className="font-bold">{r.facility_name}</span>
                 <span className="text-sm">{formatDate(r.date)} · {b?.label} <span dir="ltr">({b?.start}–{b?.end})</span></span>
-                <span className="flex-1 text-sm text-navy/65">{r.student_name} {r.class_name && `· ${r.class_name}`}</span>
-                {r.status === "reserved" ? (
-                  <form action={cancelReservationAction}><input type="hidden" name="id" value={r.id} /><button className="text-sm font-semibold text-rose-600 underline">ביטול</button></form>
-                ) : <span className="text-xs">בוטל</span>}
+                <span className="flex-1 text-sm text-navy/65">{r.teacher_name || "—"}{r.note && ` · ${r.note}`}</span>
+                <form action={cancelReservationAction}><input type="hidden" name="id" value={r.id} /><button className="text-sm font-semibold text-rose-600 underline">ביטול</button></form>
               </li>
             );
           })}
-          {reservations.length === 0 && <p className="rounded-2xl bg-white py-8 text-center text-navy/55 ring-1 ring-navy/10">אין שמירות</p>}
+          {reservations.length === 0 && <p className="rounded-2xl bg-white py-8 text-center text-navy/55 ring-1 ring-navy/10">אין הזמנות</p>}
         </ul>
       </section>
     </div>

@@ -157,17 +157,32 @@ export async function listBreakCourts(includeDisabled = false): Promise<Facility
   return rows as Facility[];
 }
 
+// Court reservations during breaks belong to teachers (teacher_id). Old student rows (teacher_id null) are kept as history.
 export type BreakReservation = {
   id: number; facility_id: number; facility_name: string; date: string; break_no: number;
-  student_name: string; class_name: string; status: "reserved" | "cancelled"; created_at: string;
+  teacher_id: number | null; teacher_name: string; note: string; status: "reserved" | "cancelled"; created_at: string;
 };
 
-export async function reservationsForDate(date: string): Promise<BreakReservation[]> {
+const toReservation = (r: Record<string, unknown>): BreakReservation => ({
+  id: Number(r.id), facility_id: Number(r.facility_id), facility_name: String(r.facility_name), date: String(r.date), break_no: Number(r.break_no),
+  teacher_id: r.teacher_id == null ? null : Number(r.teacher_id), teacher_name: String(r.teacher_name ?? ""), note: String(r.note ?? ""),
+  status: r.status as BreakReservation["status"], created_at: String(r.created_at),
+});
+
+// Active reservations in a date range (inclusive), for the weekly schedule.
+export async function reservationsBetween(from: string, to: string): Promise<BreakReservation[]> {
   const rows = await sql`select r.id, r.facility_id, f.name as facility_name, r.reservation_date::text as date, r.break_no,
-    r.student_name, r.class_name, r.status, r.created_at
-    from break_reservations r join facilities f on f.id = r.facility_id
-    where r.reservation_date = ${date}::date and r.status = 'reserved'`;
-  return rows as BreakReservation[];
+    r.teacher_id, coalesce(t.name, nullif(r.student_name, ''), '') as teacher_name, r.note, r.status, r.created_at
+    from break_reservations r join facilities f on f.id = r.facility_id left join teachers t on t.id = r.teacher_id
+    where r.reservation_date between ${from}::date and ${to}::date and r.status = 'reserved'`;
+  return rows.map(toReservation);
+}
+
+export async function blockedBetween(from: string, to: string): Promise<{ all: Set<string>; byCourt: Set<string> }> {
+  const rows = await sql`select facility_id, blocked_date::text as d from blocked_dates where blocked_date between ${from}::date and ${to}::date`;
+  const all = new Set<string>(), byCourt = new Set<string>();
+  for (const r of rows) (r.facility_id === null ? all : byCourt).add(r.facility_id === null ? String(r.d) : `${Number(r.facility_id)}|${r.d}`);
+  return { all, byCourt };
 }
 
 export async function blockedFor(date: string): Promise<{ all: boolean; courts: number[] }> {
@@ -175,37 +190,91 @@ export async function blockedFor(date: string): Promise<{ all: boolean; courts: 
   return { all: rows.some((r) => r.facility_id === null), courts: rows.filter((r) => r.facility_id !== null).map((r) => Number(r.facility_id)) };
 }
 
-export async function reserveBreakCourt(input: { facilityId: number; date: string; breakNo: number; name: string; className: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+export const MAX_DAYS_AHEAD = 60;
+
+type Slot = { facilityId: number; date: string; breakNo: number; note: string };
+type Result = { ok: true } | { ok: false; error: string };
+
+// Shared checks for creating or moving a reservation. The database unique index is the final guard against double booking.
+async function checkSlot(input: Slot): Promise<{ ok: true; facilityId: number; breakNo: number } | { ok: false; error: string }> {
   const now = serverNow();
   const brk = getBreak(input.breakNo);
   if (!brk) return { ok: false, error: "הפסקה לא קיימת" };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !isSchoolDay(input.date)) return { ok: false, error: "הפסקות קיימות רק בימים א׳–ה׳" };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(Date.parse(input.date)) || !isSchoolDay(input.date)) return { ok: false, error: "הפסקות קיימות רק בימים א׳–ה׳" };
   if (breakEnded(input.date, brk, now)) return { ok: false, error: "ההפסקה הזאת כבר הסתיימה" };
-  if (input.date > new Date(Date.parse(now.date) + 14 * 864e5).toISOString().slice(0, 10)) return { ok: false, error: "אפשר לשמור מגרש עד שבועיים קדימה" };
-  if (input.name.trim().length < 2) return { ok: false, error: "נא למלא שם מלא" };
+  if (input.date > new Date(Date.parse(now.date) + MAX_DAYS_AHEAD * 864e5).toISOString().slice(0, 10)) return { ok: false, error: "אפשר לשמור מגרש עד חודשיים קדימה" };
+  if (input.note.length > 120) return { ok: false, error: "ההערה ארוכה מדי" };
   const court = (await listBreakCourts()).find((c) => Number(c.id) === input.facilityId);
   if (!court) return { ok: false, error: "המגרש לא זמין לשימוש בהפסקות" };
-  if (await dayIsBlocked(input.date, court.id)) return { ok: false, error: "המגרש סגור בתאריך הזה" };
+  if (await dayIsBlocked(input.date, Number(court.id))) return { ok: false, error: "המגרש סגור בתאריך הזה" };
+  return { ok: true, facilityId: Number(court.id), breakNo: brk.no };
+}
+
+const TAKEN = "המגרש כבר שמור בהפסקה הזאת. רעננו את הדף ובחרו חלון אחר.";
+
+export async function reserveBreakCourt(teacherId: number, input: Slot): Promise<Result> {
+  const teacher = await sql`select 1 from teachers where id = ${teacherId} and active`;
+  if (!teacher.length) return { ok: false, error: "החשבון לא פעיל" };
+  const slot = await checkSlot(input);
+  if (!slot.ok) return slot;
   try {
-    await sql`insert into break_reservations (facility_id, reservation_date, break_no, student_name, class_name)
-      values (${court.id}, ${input.date}::date, ${brk.no}, ${input.name.trim()}, ${input.className.trim()})`;
+    await sql`insert into break_reservations (facility_id, reservation_date, break_no, teacher_id, note)
+      values (${slot.facilityId}, ${input.date}::date, ${slot.breakNo}, ${teacherId}, ${input.note.trim()})`;
   } catch (e) {
-    if ((e as { code?: string }).code === "23505") return { ok: false, error: "המגרש כבר שמור בהפסקה הזאת" };
+    if ((e as { code?: string }).code === "23505") return { ok: false, error: TAKEN };
     throw e;
   }
   return { ok: true };
 }
 
-export async function upcomingBreakReservations(): Promise<BreakReservation[]> {
-  const rows = await sql`select r.id, r.facility_id, f.name as facility_name, r.reservation_date::text as date, r.break_no,
-    r.student_name, r.class_name, r.status, r.created_at
-    from break_reservations r join facilities f on f.id = r.facility_id
-    where r.reservation_date >= current_date - 7 order by r.reservation_date desc, r.break_no, r.id`;
-  return rows as BreakReservation[];
+// Who is acting: a teacher (own reservations only) or the admin (any reservation).
+export type Actor = { teacherId: number } | { admin: true };
+
+async function loadOwned(actor: Actor, id: number): Promise<{ error: string } | { date: string; breakNo: number }> {
+  const rows = await sql`select id, teacher_id, reservation_date::text as date, break_no from break_reservations where id = ${id} and status = 'reserved'`;
+  if (!rows.length) return { error: "ההזמנה לא נמצאה או שכבר בוטלה" };
+  if (!("admin" in actor) && Number(rows[0].teacher_id) !== actor.teacherId) return { error: "אפשר לשנות רק הזמנות שלכם" };
+  return { date: String(rows[0].date), breakNo: Number(rows[0].break_no) };
 }
 
-export async function cancelBreakReservation(id: number) {
-  await sql`update break_reservations set status = 'cancelled' where id = ${id}`;
+export async function updateBreakReservation(actor: Actor, id: number, input: Slot): Promise<Result> {
+  const own = await loadOwned(actor, id);
+  if ("error" in own) return { ok: false, error: own.error };
+  const old = getBreak(own.breakNo);
+  if (old && breakEnded(own.date, old, serverNow()) && !("admin" in actor)) return { ok: false, error: "אי אפשר לערוך הזמנה שההפסקה שלה כבר הסתיימה" };
+  const slot = await checkSlot(input);
+  if (!slot.ok) return slot;
+  try {
+    const guard = "admin" in actor ? null : actor.teacherId;
+    const done = await sql`update break_reservations set facility_id = ${slot.facilityId}, reservation_date = ${input.date}::date,
+      break_no = ${slot.breakNo}, note = ${input.note.trim()}
+      where id = ${id} and status = 'reserved' and (${guard}::bigint is null or teacher_id = ${guard}::bigint) returning id`;
+    if (!done.length) return { ok: false, error: "ההזמנה לא נמצאה או שכבר בוטלה" };
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return { ok: false, error: TAKEN };
+    throw e;
+  }
+  return { ok: true };
+}
+
+export async function cancelBreakReservation(actor: Actor, id: number): Promise<Result> {
+  const own = await loadOwned(actor, id);
+  if ("error" in own) return { ok: false, error: own.error };
+  const guard = "admin" in actor ? null : actor.teacherId;
+  await sql`update break_reservations set status = 'cancelled'
+    where id = ${id} and status = 'reserved' and (${guard}::bigint is null or teacher_id = ${guard}::bigint)`;
+  return { ok: true };
+}
+
+// Reservations from today onward (or from a week ago with includePast), for one teacher or for everyone when teacherId is omitted.
+export async function upcomingBreakReservations(teacherId?: number, includePast = false): Promise<BreakReservation[]> {
+  const rows = await sql`select r.id, r.facility_id, f.name as facility_name, r.reservation_date::text as date, r.break_no,
+    r.teacher_id, coalesce(t.name, nullif(r.student_name, ''), '') as teacher_name, r.note, r.status, r.created_at
+    from break_reservations r join facilities f on f.id = r.facility_id left join teachers t on t.id = r.teacher_id
+    where r.reservation_date >= (case when ${includePast}::boolean then current_date - 7 else current_date end)
+      and (${teacherId ?? null}::bigint is null or r.teacher_id = ${teacherId ?? null}::bigint)
+    order by r.reservation_date, r.break_no, r.id`;
+  return rows.map(toReservation);
 }
 
 export async function setBreakFree(facilityId: number, value: boolean) {

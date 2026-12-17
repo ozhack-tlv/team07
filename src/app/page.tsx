@@ -40,7 +40,7 @@ export default function Home({ searchParams }: PageProps<"/">) {
         <div className="grid gap-5 md:grid-cols-3">
           {[
             ["/equipment", "🎒", "השאלת ציוד", "לתלמידים · חינם", "שואלים כדורים וציוד לזמן ההפסקה ומחזירים בסופה. נדרשת תעודת זהות.", "bg-amber-50 ring-amber-200 hover:ring-amber-400", "text-amber-800 bg-amber-100"],
-            ["/courts/breaks", "🆓", "מגרשים בהפסקות", "לתלמידים · חינם", "שומרים מגרש לאחת משלוש ההפסקות היומיות, בלי תשלום ובלי חפיפות.", "bg-emerald-50 ring-emerald-200 hover:ring-emerald-400", "text-emerald-800 bg-emerald-100"],
+            ["/courts/breaks", "🏟️", "מגרשים בהפסקות", "המורים שומרים · התלמידים צופים", "לוח שבועי של המגרשים בשלוש ההפסקות היומיות. מורים נכנסים עם חשבון אישי ושומרים מגרש בלי חפיפות.", "bg-emerald-50 ring-emerald-200 hover:ring-emerald-400", "text-emerald-800 bg-emerald-100"],
             ["/courts/rent", "💳", "השכרת מגרשים בתשלום", "לגורמים חיצוניים · מחוץ להפסקות", "בוחרים תאריך ושעות, שולחים בקשה, וההנהלה מאשרת. מחיר לפי משך ההשכרה.", "bg-indigo-50 ring-indigo-200 hover:ring-indigo-400", "text-indigo-800 bg-indigo-100"],
           ].map(([href, icon, title, tag, text, card, chip]) => (
             <Link key={href} href={href} className={`rise group rounded-3xl p-6 ring-1 transition hover:-translate-y-1 hover:shadow-xl ${card}`}>

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin-auth";
-import { addEquipmentItem, cancelBreakReservation, returnBatch, returnLoan, setBreakFree, setEquipmentActive, setEquipmentQuantity } from "@/lib/lending";
+import { addEquipmentItem, cancelBreakReservation, reserveBreakCourt, returnBatch, returnLoan, setBreakFree, setEquipmentActive, setEquipmentQuantity } from "@/lib/lending";
 
 async function guard() {
   if (!(await isAdmin())) redirect("/admin");
@@ -39,18 +39,37 @@ export async function toggleItemAction(fd: FormData) {
   revalidatePath("/equipment");
 }
 
-export async function cancelReservationAction(fd: FormData) {
-  await guard();
-  await cancelBreakReservation(Number(fd.get("id")));
+function refreshBreaks() {
   revalidatePath("/admin/breaks");
   revalidatePath("/courts/breaks");
+  revalidatePath("/teachers");
+}
+
+export async function cancelReservationAction(fd: FormData) {
+  await guard();
+  await cancelBreakReservation({ admin: true }, Number(fd.get("id")));
+  refreshBreaks();
+}
+
+export type AdminFormState = { error?: string; ok?: string } | null;
+
+// Admin books a court on behalf of a teacher (same rules and the same double-booking guard as teachers).
+export async function adminReserveAction(_prev: AdminFormState, fd: FormData): Promise<AdminFormState> {
+  await guard();
+  const res = await reserveBreakCourt(Number(fd.get("teacherId")), {
+    facilityId: Number(fd.get("facilityId")),
+    date: String(fd.get("date") ?? ""),
+    breakNo: Number(fd.get("breakNo")),
+    note: String(fd.get("note") ?? "").slice(0, 120),
+  });
+  refreshBreaks();
+  return res.ok ? { ok: "ההזמנה נוספה" } : { error: res.error };
 }
 
 export async function toggleBreakFreeAction(fd: FormData) {
   await guard();
   await setBreakFree(Number(fd.get("id")), fd.get("value") === "true");
-  revalidatePath("/admin/breaks");
-  revalidatePath("/courts/breaks");
+  refreshBreaks();
 }
 
 export async function setQuantityAction(fd: FormData) {

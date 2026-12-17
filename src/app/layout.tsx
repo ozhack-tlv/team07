@@ -21,7 +21,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </Link>
             <nav className="flex flex-wrap items-center gap-1 text-xs font-medium sm:text-sm">
               <Link href="/equipment" className="rounded-lg px-2.5 py-2 text-amber-800 hover:bg-amber-100">🎒 השאלת ציוד</Link>
-              <Link href="/courts/breaks" className="rounded-lg px-2.5 py-2 text-emerald-800 hover:bg-emerald-100">🆓 מגרשים בהפסקות</Link>
+              <Link href="/courts/breaks" className="rounded-lg px-2.5 py-2 text-emerald-800 hover:bg-emerald-100">🏟️ מגרשים בהפסקות</Link>
+              <Link href="/teachers" className="rounded-lg px-2.5 py-2 text-emerald-800 hover:bg-emerald-100">🧑‍🏫 אזור מורים</Link>
               <Link href="/courts/rent" className="rounded-lg px-2.5 py-2 text-indigo-800 hover:bg-indigo-100">💳 השכרת מגרשים</Link>
               <Link href="/#facilities" className="rounded-lg px-2.5 py-2 hover:bg-navy/5">כיתות ואולמות</Link>
               <Link href="/my-bookings" className="rounded-lg px-2.5 py-2 hover:bg-navy/5">ההזמנות שלי</Link>

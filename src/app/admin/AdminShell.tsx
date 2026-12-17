@@ -7,7 +7,8 @@ import { LoginForm } from "./LoginForm";
 const TABS = [
   ["/admin", "💳 הזמנות בתשלום"],
   ["/admin/equipment", "🎒 השאלות ציוד"],
-  ["/admin/breaks", "🆓 מגרשים בהפסקות"],
+  ["/admin/breaks", "🏟️ מגרשים בהפסקות"],
+  ["/admin/teachers", "🧑‍🏫 מורים"],
   ["/admin/facilities", "🏟️ מתקנים"],
   ["/admin/blocks", "⛔ חסימת תאריכים"],
 ] as const;
