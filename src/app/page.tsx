@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { FacilityArt, FacilityCard } from "@/components/Facility";
+import { ClassroomsCard, FacilityArt, FacilityCard } from "@/components/Facility";
 import { CATEGORIES, CATEGORY_KEYS, isCategory } from "@/lib/constants";
 import { availabilityToday, listFacilities } from "@/lib/data";
 import { listEquipment } from "@/lib/lending";
@@ -75,6 +75,7 @@ async function Browse({ searchParams }: { searchParams: PageProps<"/">["searchPa
   const isEquipment = cat === "equipment";
   const facilities = isEquipment ? [] : await listFacilities({ q, types: cat ? [...CATEGORIES[cat].types] : undefined, maxPrice, minCapacity });
   const status = await availabilityToday(facilities);
+  const classrooms = facilities.filter((f) => f.type === "classroom");
   const equipment = isEquipment || !cat ? await listEquipment() : [];
   const hasFilters = Boolean(q || cat || maxPrice || minCapacity);
   const field = "w-full rounded-xl border-0 bg-white px-4 py-2.5 ring-1 ring-navy/15 focus:ring-2 focus:ring-brand focus:outline-none";
@@ -117,7 +118,12 @@ async function Browse({ searchParams }: { searchParams: PageProps<"/">["searchPa
         </div>
       ) : (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {facilities.map((f, i) => <FacilityCard key={f.id} f={f} index={i} status={status.get(Number(f.id))} />)}
+          {facilities.map((f, i) => {
+            if (f.type !== "classroom") return <FacilityCard key={f.id} f={f} index={i} status={status.get(Number(f.id))} />;
+            // All classrooms collapse into one card (at the position of the first one) that opens /classrooms.
+            if (f.id !== classrooms[0].id) return null;
+            return <ClassroomsCard key="classrooms" rooms={classrooms} index={i} openCount={classrooms.filter((c) => status.get(Number(c.id)) === "open").length} />;
+          })}
         </div>
       ))}
 

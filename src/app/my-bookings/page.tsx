@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { StatusBadge } from "@/components/Badges";
 import { SubmitButton } from "@/components/ui";
-import { FACILITY_TYPES, formatDate, priceOrTbd, formatRange, todayIL } from "@/lib/constants";
+import { FACILITY_TYPES, facilityHref, formatDate, priceOrTbd, formatRange, todayIL } from "@/lib/constants";
 import { bookingsByEmail } from "@/lib/data";
 import { cancelMyBooking, lookupBookings, signOutCustomer } from "../actions";
 
@@ -61,7 +61,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/my-bookings
             <li key={b.id} className={`flex flex-wrap items-center gap-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ${b.id === justCreated ? "ring-2 ring-brand" : "ring-navy/10"}`}>
               <div className="text-4xl">{FACILITY_TYPES[b.facility_type].emoji}</div>
               <div className="min-w-48 flex-1">
-                <Link href={`/facilities/${b.facility_id}`} className="text-lg font-bold hover:text-brand">{b.facility_name}</Link>
+                <Link href={facilityHref(b.facility_id, b.facility_type)} className="text-lg font-bold hover:text-brand">{b.facility_name}</Link>
                 <div className="text-sm text-navy/65">{formatDate(b.booking_date)} · {formatRange(b.start_hour, b.end_hour)}</div>
                 {b.activity && <div className="text-sm text-navy/55">פעילות: {b.activity}</div>}
                 {b.purpose && <div className="text-sm text-navy/55">{b.purpose}</div>}

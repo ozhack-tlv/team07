@@ -30,7 +30,10 @@ export const isCategory = (v: string): v is CategoryKey => v in CATEGORIES;
 export const categoryOf = (type: FacilityType): CategoryKey =>
   (CATEGORY_KEYS.find((k) => (CATEGORIES[k].types as readonly string[]).includes(type)) ?? "events");
 
-export const LOCATIONS = { indoor: "מקורה", outdoor: "חיצוני" } as const;
+// Classrooms share one page (a room picker); every other facility has its own page.
+export const facilityHref = (id: number | string, type: FacilityType) => (type === "classroom" ? `/classrooms?room=${id}` : `/facilities/${id}`);
+
+export const LOCATIONS ={ indoor: "מקורה", outdoor: "חיצוני" } as const;
 export type Location = keyof typeof LOCATIONS;
 
 export const STATUS = {

@@ -6,6 +6,7 @@ import {
   type Facility,
   type FacilityType,
   categoryOf,
+  facilityHref,
   formatHour,
   formatPrice,
   splitList,
@@ -52,13 +53,65 @@ const STATUS_BADGE: Record<DayStatus, { text: string; cls: string }> = {
   closed: { text: "● סגור היום", cls: "bg-slate-200 text-slate-600" },
 };
 
+export function Stat({ icon, value, label }: { icon: string; value: string; label: string }) {
+  return (
+    <div className="rounded-2xl bg-white p-4 ring-1 ring-navy/10">
+      <div className="text-xl">{icon}</div>
+      <div className="mt-1 text-lg font-extrabold">{value}</div>
+      <div className="text-xs text-navy/60">{label}</div>
+    </div>
+  );
+}
+
+// One catalog card standing for all classrooms (they share the /classrooms page).
+export function ClassroomsCard({ rooms, index = 0, openCount }: { rooms: Facility[]; index?: number; openCount: number }) {
+  const first = rooms[0];
+  const cat = CATEGORIES[categoryOf(first.type)];
+  const prices = rooms.map((r) => r.price_per_hour).filter((p): p is number => p != null);
+  const caps = rooms.map((r) => r.capacity).filter((c): c is number => c != null);
+  return (
+    <Link
+      href="/classrooms"
+      style={{ animationDelay: `${Math.min(index, 12) * 50}ms` }}
+      className="rise group flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-navy/10 transition hover:-translate-y-1 hover:shadow-xl"
+    >
+      <div className="relative">
+        <FacilityArt type={first.type} imageId={first.image_id} alt={first.image_alt} label="כיתות לימוד" className="h-40 w-full" />
+        <span className={`absolute end-3 top-3 rounded-full px-2.5 py-1 text-xs font-bold shadow ${openCount > 0 ? STATUS_BADGE.open.cls : STATUS_BADGE.full.cls}`}>
+          {openCount > 0 ? `● ${openCount} כיתות פנויות היום` : STATUS_BADGE.full.text}
+        </span>
+      </div>
+      <div className="flex flex-1 flex-col gap-2 p-5">
+        <div className="flex flex-wrap gap-1.5">
+          <span className="rounded-full bg-navy/5 px-2.5 py-0.5 text-xs font-semibold">{cat.emoji} {cat.label}</span>
+        </div>
+        <h3 className="text-lg font-bold leading-snug">כיתות לימוד ({rooms.length})</h3>
+        <p className="line-clamp-2 text-sm text-navy/65">בוחרים כיתה אחת מתוך {rooms.length} בעמוד אחד, ומזמינים תאריך ושעות.</p>
+        <div className="mt-auto flex items-end justify-between pt-3 text-sm">
+          <div className="text-navy/60">
+            {caps.length > 0 && <div>👥 עד {Math.max(...caps)}</div>}
+            <div>🕒 {formatHour(Math.min(...rooms.map((r) => r.open_hour)))}–{formatHour(Math.max(...rooms.map((r) => r.close_hour)))}</div>
+          </div>
+          <div className="text-end">
+            {prices.length > 0 ? (
+              <><span className="text-navy/60">החל מ-</span><span className="text-xl font-extrabold text-brand">{formatPrice(Math.min(...prices))}</span><span className="text-navy/60"> / שעה</span></>
+            ) : (
+              <span className="text-xs font-semibold text-navy/55">מחיר יקבע ע״י ההנהלה</span>
+            )}
+          </div>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
 export function FacilityCard({ f, index = 0, status }: { f: Facility; index?: number; status?: DayStatus }) {
   const cat = CATEGORIES[categoryOf(f.type)];
   const activities = splitList(f.activities);
   const amenities = splitList(f.equipment);
   return (
     <Link
-      href={`/facilities/${f.id}`}
+      href={facilityHref(f.id, f.type)}
       style={{ animationDelay: `${Math.min(index, 12) * 50}ms` }}
       className="rise group flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-navy/10 transition hover:-translate-y-1 hover:shadow-xl"
     >

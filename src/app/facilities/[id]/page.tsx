@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { FacilityArt } from "@/components/Facility";
+import { FacilityArt, Stat } from "@/components/Facility";
 import { Gallery } from "@/components/Gallery";
-import { CATEGORIES, FACILITY_TYPES, LOCATIONS, categoryOf, formatHour, formatPrice, priceFor, splitList, todayIL } from "@/lib/constants";
+import { CATEGORIES, FACILITY_TYPES, LOCATIONS, categoryOf, facilityHref, formatHour, formatPrice, priceFor, splitList, todayIL } from "@/lib/constants";
 import { getAvailability, getFacility } from "@/lib/data";
 import { listMedia } from "@/lib/media";
 import { BookingWidget } from "./BookingWidget";
@@ -27,6 +27,8 @@ async function Content({ params }: { params: PageProps<"/facilities/[id]">["para
   const { id } = await params;
   const f = await getFacility(Number(id));
   if (!f || !f.active) notFound();
+  // Old links to a single classroom now open the shared classrooms page with that room selected.
+  if (f.type === "classroom") redirect(facilityHref(f.id, f.type));
   const [availability, images] = await Promise.all([getAvailability(f.id), listMedia("facility", Number(f.id))]);
   const t = FACILITY_TYPES[f.type];
   const cat = CATEGORIES[categoryOf(f.type)];
@@ -93,12 +95,3 @@ async function Content({ params }: { params: PageProps<"/facilities/[id]">["para
   );
 }
 
-function Stat({ icon, value, label }: { icon: string; value: string; label: string }) {
-  return (
-    <div className="rounded-2xl bg-white p-4 ring-1 ring-navy/10">
-      <div className="text-xl">{icon}</div>
-      <div className="mt-1 text-lg font-extrabold">{value}</div>
-      <div className="text-xs text-navy/60">{label}</div>
-    </div>
-  );
-}
